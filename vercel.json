@@ -1,0 +1,16 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/update-prices",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/fetch-news",
+      "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/cron/generate-signals",
+      "schedule": "*/15 * * * *"
+    }
+  ]
+}

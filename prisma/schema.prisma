@@ -1,0 +1,402 @@
+// CryptoSage Prisma Schema
+// Database: PostgreSQL (Neon)
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================
+// USERS (Synced from Clerk)
+// =============================================
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  clerkId       String    @unique @map("clerk_id")
+  email         String    @unique
+  name          String?
+  avatarUrl     String?   @map("avatar_url")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  preferences   Json      @default("{}")
+
+  // Relations
+  watchlists    Watchlist[]
+  portfolios    Portfolio[]
+  alerts        Alert[]
+  notifications Notification[]
+  chatSessions  ChatSession[]
+
+  @@map("users")
+}
+
+// =============================================
+// COINS & MARKET DATA
+// =============================================
+
+model Coin {
+  id                       String    @id // coingecko id
+  symbol                   String    @db.VarChar(20)
+  name                     String    @db.VarChar(255)
+  imageUrl                 String?   @map("image_url")
+  currentPrice             Decimal?  @map("current_price") @db.Decimal(20, 8)
+  marketCap                BigInt?   @map("market_cap")
+  marketCapRank            Int?      @map("market_cap_rank")
+  totalVolume              BigInt?   @map("total_volume")
+  priceChange24h           Decimal?  @map("price_change_24h") @db.Decimal(20, 8)
+  priceChangePercentage24h Decimal?  @map("price_change_percentage_24h") @db.Decimal(10, 4)
+  circulatingSupply        Decimal?  @map("circulating_supply") @db.Decimal(30, 8)
+  totalSupply              Decimal?  @map("total_supply") @db.Decimal(30, 8)
+  ath                      Decimal?  @db.Decimal(20, 8)
+  athDate                  DateTime? @map("ath_date") @db.Timestamptz
+  atl                      Decimal?  @db.Decimal(20, 8)
+  atlDate                  DateTime? @map("atl_date") @db.Timestamptz
+  lastUpdated              DateTime  @default(now()) @map("last_updated") @db.Timestamptz
+
+  // AI Analysis fields
+  aiAnalysis          String?   @map("ai_analysis")
+  aiAnalysisUpdatedAt DateTime? @map("ai_analysis_updated_at") @db.Timestamptz
+  opportunityScore    Int?      @map("opportunity_score")
+  riskScore           Int?      @map("risk_score")
+  sentiment           Sentiment?
+
+  // Relations
+  priceHistory        CoinPriceHistory[]
+  technicalIndicators TechnicalIndicator[]
+  signals             Signal[]
+  watchlists          Watchlist[]
+  portfolioHoldings   PortfolioHolding[]
+  portfolioTransactions PortfolioTransaction[]
+  alerts              Alert[]
+
+  @@index([marketCapRank])
+  @@index([lastUpdated])
+  @@map("coins")
+}
+
+model CoinPriceHistory {
+  id        BigInt   @id @default(autoincrement())
+  coinId    String   @map("coin_id")
+  price     Decimal  @db.Decimal(20, 8)
+  volume    BigInt?
+  marketCap BigInt?  @map("market_cap")
+  timestamp DateTime @db.Timestamptz
+
+  coin Coin @relation(fields: [coinId], references: [id], onDelete: Cascade)
+
+  @@unique([coinId, timestamp])
+  @@index([coinId, timestamp(sort: Desc)])
+  @@map("coin_price_history")
+}
+
+model TechnicalIndicator {
+  id              BigInt   @id @default(autoincrement())
+  coinId          String   @map("coin_id")
+  timeframe       String   @db.VarChar(10) // '1h', '4h', '1d', '1w'
+  rsi             Decimal? @db.Decimal(10, 4)
+  macd            Decimal? @db.Decimal(20, 8)
+  macdSignal      Decimal? @map("macd_signal") @db.Decimal(20, 8)
+  macdHistogram   Decimal? @map("macd_histogram") @db.Decimal(20, 8)
+  ma20            Decimal? @map("ma_20") @db.Decimal(20, 8)
+  ma50            Decimal? @map("ma_50") @db.Decimal(20, 8)
+  ma100           Decimal? @map("ma_100") @db.Decimal(20, 8)
+  ma200           Decimal? @map("ma_200") @db.Decimal(20, 8)
+  ema12           Decimal? @map("ema_12") @db.Decimal(20, 8)
+  ema26           Decimal? @map("ema_26") @db.Decimal(20, 8)
+  bollingerUpper  Decimal? @map("bollinger_upper") @db.Decimal(20, 8)
+  bollingerMiddle Decimal? @map("bollinger_middle") @db.Decimal(20, 8)
+  bollingerLower  Decimal? @map("bollinger_lower") @db.Decimal(20, 8)
+  supportLevel    Decimal? @map("support_level") @db.Decimal(20, 8)
+  resistanceLevel Decimal? @map("resistance_level") @db.Decimal(20, 8)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  coin Coin @relation(fields: [coinId], references: [id], onDelete: Cascade)
+
+  @@unique([coinId, timeframe])
+  @@map("technical_indicators")
+}
+
+// =============================================
+// NEWS & SENTIMENT
+// =============================================
+
+model NewsArticle {
+  id              BigInt    @id @default(autoincrement())
+  externalId      String?   @unique @map("external_id") @db.VarChar(255)
+  title           String
+  summary         String?
+  aiSummary       String?   @map("ai_summary")
+  content         String?
+  url             String
+  source          String?   @db.VarChar(100)
+  sourceDomain    String?   @map("source_domain") @db.VarChar(255)
+  imageUrl        String?   @map("image_url")
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz
+  fetchedAt       DateTime  @default(now()) @map("fetched_at") @db.Timestamptz
+  sentimentScore  Decimal?  @map("sentiment_score") @db.Decimal(5, 4) // -1 to 1
+  sentimentLabel  SentimentLabel? @map("sentiment_label")
+  importanceScore Int?      @map("importance_score")
+  relatedCoins    String[]  @map("related_coins")
+  categories      String[]
+  // Note: embedding vector field will be added via raw SQL for pgvector
+
+  @@index([publishedAt(sort: Desc)])
+  @@map("news_articles")
+}
+
+// =============================================
+// SIGNALS
+// =============================================
+
+model Signal {
+  id                   String       @id @default(uuid()) @db.Uuid
+  coinId               String       @map("coin_id")
+  type                 SignalType
+  direction            SignalDirection?
+  confidence           Int?
+
+  // Price targets
+  entryPrice           Decimal?     @map("entry_price") @db.Decimal(20, 8)
+  currentPriceAtSignal Decimal?     @map("current_price_at_signal") @db.Decimal(20, 8)
+  targetPrice          Decimal?     @map("target_price") @db.Decimal(20, 8)
+  stopLossPrice        Decimal?     @map("stop_loss_price") @db.Decimal(20, 8)
+
+  // Analysis
+  reasoning            String
+  technicalSummary     String?      @map("technical_summary")
+  sentimentSummary     String?      @map("sentiment_summary")
+  newsSummary          String?      @map("news_summary")
+
+  // Metadata
+  timeframe            SignalTimeframe?
+  riskRewardRatio      Decimal?     @map("risk_reward_ratio") @db.Decimal(5, 2)
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt            DateTime?    @map("expires_at") @db.Timestamptz
+
+  // Performance tracking
+  status               SignalStatus @default(active)
+  actualOutcome        Decimal?     @map("actual_outcome") @db.Decimal(10, 4)
+  closedAt             DateTime?    @map("closed_at") @db.Timestamptz
+
+  coin   Coin    @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  alerts Alert[]
+
+  @@index([coinId])
+  @@index([createdAt(sort: Desc)])
+  @@index([status])
+  @@map("signals")
+}
+
+// =============================================
+// USER DATA
+// =============================================
+
+model Watchlist {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  coinId          String   @map("coin_id")
+  alertsEnabled   Boolean  @default(true) @map("alerts_enabled")
+  priceAlertAbove Decimal? @map("price_alert_above") @db.Decimal(20, 8)
+  priceAlertBelow Decimal? @map("price_alert_below") @db.Decimal(20, 8)
+  notes           String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin Coin @relation(fields: [coinId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, coinId])
+  @@index([userId])
+  @@map("watchlists")
+}
+
+model Portfolio {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @default("Main Portfolio") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  holdings     PortfolioHolding[]
+  transactions PortfolioTransaction[]
+
+  @@map("portfolios")
+}
+
+model PortfolioHolding {
+  id              String   @id @default(uuid()) @db.Uuid
+  portfolioId     String   @map("portfolio_id") @db.Uuid
+  coinId          String   @map("coin_id")
+  quantity        Decimal  @db.Decimal(30, 8)
+  averageBuyPrice Decimal? @map("average_buy_price") @db.Decimal(20, 8)
+  notes           String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  coin      Coin      @relation(fields: [coinId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioId, coinId])
+  @@map("portfolio_holdings")
+}
+
+model PortfolioTransaction {
+  id              String          @id @default(uuid()) @db.Uuid
+  portfolioId     String          @map("portfolio_id") @db.Uuid
+  coinId          String          @map("coin_id")
+  type            TransactionType
+  quantity        Decimal         @db.Decimal(30, 8)
+  pricePerUnit    Decimal         @map("price_per_unit") @db.Decimal(20, 8)
+  totalValue      Decimal         @map("total_value") @db.Decimal(20, 8)
+  fee             Decimal         @default(0) @db.Decimal(20, 8)
+  notes           String?
+  transactionDate DateTime        @default(now()) @map("transaction_date") @db.Timestamptz
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  coin      Coin      @relation(fields: [coinId], references: [id], onDelete: Cascade)
+
+  @@map("portfolio_transactions")
+}
+
+// =============================================
+// ALERTS & NOTIFICATIONS
+// =============================================
+
+model Alert {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  type        AlertType
+  coinId      String?     @map("coin_id")
+  signalId    String?     @map("signal_id") @db.Uuid
+  condition   Json?
+  status      AlertStatus @default(active)
+  triggeredAt DateTime?   @map("triggered_at") @db.Timestamptz
+  channels    String[]    @default(["in_app"])
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin          Coin?          @relation(fields: [coinId], references: [id], onDelete: SetNull)
+  signal        Signal?        @relation(fields: [signalId], references: [id], onDelete: SetNull)
+  notifications Notification[]
+
+  @@index([userId, status])
+  @@map("alerts")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  alertId   String?  @map("alert_id") @db.Uuid
+  type      String   @db.VarChar(50)
+  title     String   @db.VarChar(255)
+  message   String
+  data      Json?
+  read      Boolean  @default(false)
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alert Alert? @relation(fields: [alertId], references: [id], onDelete: SetNull)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+// =============================================
+// AI CHAT HISTORY
+// =============================================
+
+model ChatSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        String      @id @default(uuid()) @db.Uuid
+  sessionId String      @map("session_id") @db.Uuid
+  role      MessageRole
+  content   String
+  metadata  Json?
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("chat_messages")
+}
+
+// =============================================
+// ENUMS
+// =============================================
+
+enum Sentiment {
+  bullish
+  bearish
+  neutral
+}
+
+enum SentimentLabel {
+  positive
+  negative
+  neutral
+}
+
+enum SignalType {
+  entry
+  exit
+  hold
+}
+
+enum SignalDirection {
+  long
+  short
+}
+
+enum SignalTimeframe {
+  short_term  @map("short-term")
+  medium_term @map("medium-term")
+  long_term   @map("long-term")
+}
+
+enum SignalStatus {
+  active
+  hit_target
+  hit_stop
+  expired
+  invalidated
+}
+
+enum TransactionType {
+  buy
+  sell
+  transfer
+}
+
+enum AlertType {
+  price
+  signal
+  news
+  portfolio
+}
+
+enum AlertStatus {
+  active
+  triggered
+  disabled
+}
+
+enum MessageRole {
+  user
+  assistant
+}
