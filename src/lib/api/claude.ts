@@ -1,51 +1,7 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { complete, completeJSON, streamComplete, SYSTEM_PROMPTS, type AIMessage } from '@/lib/ai';
 
-// Initialize Anthropic client
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY!,
-});
-
-// System prompts for different use cases
-export const SYSTEM_PROMPTS = {
-  analysis: `You are CryptoSage AI, an expert cryptocurrency analyst.
-Your role is to provide objective, data-driven analysis of cryptocurrencies.
-
-Guidelines:
-- Be concise but thorough
-- Always acknowledge uncertainty
-- Never guarantee profits
-- Consider multiple factors: technical, sentiment, news, fundamentals
-- Provide actionable insights with clear reasoning
-- Use risk ratings consistently (1-10 scale)
-- Always mention relevant risks
-
-Output format: JSON (specified per request)`,
-
-  chat: `You are CryptoSage AI Assistant, a helpful crypto market analyst.
-
-You have access to:
-- Real-time price data for major cryptocurrencies
-- Recent news and sentiment analysis
-- Technical indicators
-- Historical signals and their performance
-
-Guidelines:
-- Be helpful and conversational
-- Provide data-driven insights
-- Always remind users this is not financial advice
-- If asked about specific coins, use the available data
-- Be honest about uncertainty
-- Don't make price predictions with specific numbers
-
-When users ask about specific coins, format key data clearly.
-When giving opinions, explain your reasoning.`,
-
-  summarize: `You are a crypto news summarizer. Your job is to:
-- Summarize news articles concisely
-- Extract key market-moving information
-- Identify sentiment (bullish/bearish/neutral)
-- Tag relevant cryptocurrencies mentioned`,
-};
+// Re-export system prompts for backwards compatibility
+export { SYSTEM_PROMPTS };
 
 // Types for AI responses
 export interface CoinAnalysis {
@@ -158,19 +114,12 @@ Provide analysis in this JSON format:
   "reasoning": "Detailed explanation"
 }`;
 
-  const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 1000,
-    system: SYSTEM_PROMPTS.analysis,
-    messages: [{ role: 'user', content: prompt }],
-  });
+  const { data } = await completeJSON<CoinAnalysis>(
+    [{ role: 'user', content: prompt }],
+    { systemPrompt: SYSTEM_PROMPTS.analysis, maxTokens: 1000 }
+  );
 
-  const content = response.content[0];
-  if (content.type !== 'text') {
-    throw new Error('Unexpected response type');
-  }
-
-  return JSON.parse(content.text);
+  return data;
 }
 
 // Generate signal analysis
@@ -201,19 +150,12 @@ If no signal meets the threshold:
   "watchConditions": ["What would trigger a signal"]
 }`;
 
-  const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 800,
-    system: SYSTEM_PROMPTS.analysis,
-    messages: [{ role: 'user', content: prompt }],
-  });
+  const { data } = await completeJSON<SignalAnalysis>(
+    [{ role: 'user', content: prompt }],
+    { systemPrompt: SYSTEM_PROMPTS.analysis, maxTokens: 800 }
+  );
 
-  const content = response.content[0];
-  if (content.type !== 'text') {
-    throw new Error('Unexpected response type');
-  }
-
-  return JSON.parse(content.text);
+  return data;
 }
 
 // Summarize news articles
@@ -236,19 +178,12 @@ Provide:
   "watchlist": ["coins to watch based on news"]
 }`;
 
-  const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 600,
-    system: SYSTEM_PROMPTS.summarize,
-    messages: [{ role: 'user', content: prompt }],
-  });
+  const { data } = await completeJSON<NewsSummary>(
+    [{ role: 'user', content: prompt }],
+    { systemPrompt: SYSTEM_PROMPTS.summarize, maxTokens: 600 }
+  );
 
-  const content = response.content[0];
-  if (content.type !== 'text') {
-    throw new Error('Unexpected response type');
-  }
-
-  return JSON.parse(content.text);
+  return data;
 }
 
 // Chat with AI assistant
@@ -263,22 +198,14 @@ export async function chat(
     ? `${SYSTEM_PROMPTS.chat}\n\nCurrent context:\n${JSON.stringify(context, null, 2)}`
     : SYSTEM_PROMPTS.chat;
 
-  const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 1000,
-    system: systemPrompt,
-    messages: messages.map(m => ({
-      role: m.role,
-      content: m.content,
-    })),
-  });
+  const aiMessages: AIMessage[] = messages.map(m => ({
+    role: m.role,
+    content: m.content,
+  }));
 
-  const content = response.content[0];
-  if (content.type !== 'text') {
-    throw new Error('Unexpected response type');
-  }
+  const response = await complete(aiMessages, { systemPrompt, maxTokens: 1000 });
 
-  return content.text;
+  return response.content;
 }
 
 // Streaming chat for real-time responses
@@ -293,19 +220,14 @@ export async function* streamChat(
     ? `${SYSTEM_PROMPTS.chat}\n\nCurrent context:\n${JSON.stringify(context, null, 2)}`
     : SYSTEM_PROMPTS.chat;
 
-  const stream = anthropic.messages.stream({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 1000,
-    system: systemPrompt,
-    messages: messages.map(m => ({
-      role: m.role,
-      content: m.content,
-    })),
-  });
+  const aiMessages: AIMessage[] = messages.map(m => ({
+    role: m.role,
+    content: m.content,
+  }));
 
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      yield event.delta.text;
+  for await (const chunk of streamComplete(aiMessages, { systemPrompt, maxTokens: 1000 })) {
+    if (!chunk.done) {
+      yield chunk.content;
     }
   }
 }

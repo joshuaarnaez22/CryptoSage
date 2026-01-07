@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
 import { Bell, Search, Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+
+// Check if mock data is enabled
+const USE_MOCK_DATA = process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -13,9 +17,9 @@ interface HeaderProps {
 export function Header({ onMenuClick }: HeaderProps) {
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="flex h-14  justify-between">
+      <div className="flex h-14  justify-between px-4 ">
         {/* Mobile menu button */}
-        <div className='flex items-center px-4 gap-4'>
+        <div className='flex items-center gap-4'>
           <Button
             variant="ghost"
             size="icon"
@@ -33,6 +37,14 @@ export function Header({ onMenuClick }: HeaderProps) {
             </div>
             <span className="hidden sm:inline-block">CryptoSage</span>
           </Link>
+
+          {/* Data source badge */}
+          <Badge
+            variant={USE_MOCK_DATA ? 'secondary' : 'default'}
+            className={`hidden sm:inline-flex text-xs ${USE_MOCK_DATA ? 'bg-yellow-500/20 text-yellow-600 hover:bg-yellow-500/30' : 'bg-green-500/20 text-green-600 hover:bg-green-500/30'}`}
+          >
+            {USE_MOCK_DATA ? 'Mock Data' : 'Live Data'}
+          </Badge>
           {/* Search */}
           <div className="flex-1 max-w-md mx-4">
             <div className="relative">

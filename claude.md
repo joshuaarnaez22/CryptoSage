@@ -11,7 +11,7 @@ CryptoSage is an AI-powered cryptocurrency intelligence platform that aggregates
 - **Database**: PostgreSQL (Neon) with pgvector for semantic search
 - **Caching**: Upstash Redis + TanStack Query (client-side)
 - **Auth**: Clerk
-- **AI**: Claude API (Anthropic)
+- **AI**: Claude API (primary) + OpenAI (fallback)
 - **Data Fetching**: TanStack Query (React Query)
 - **Charts**: TradingView Lightweight Charts / Recharts
 - **Background Jobs**: Vercel Cron
@@ -87,7 +87,14 @@ UPSTASH_REDIS_REST_TOKEN=
 
 # APIs
 COINGECKO_API_KEY=
+
+# AI (Claude primary, OpenAI fallback)
 ANTHROPIC_API_KEY=
+OPENAI_API_KEY=
+AI_PRIMARY_PROVIDER=claude  # claude or openai
+
+# Development Settings
+NEXT_PUBLIC_USE_MOCK_DATA=false  # Set to 'true' to use mock data for news/signals
 
 # Email
 RESEND_API_KEY=

@@ -23,6 +23,9 @@ export interface Coin {
 export interface Signal {
   id: string;
   coinId: string;
+  symbol: string;
+  name: string;
+  currentPrice: number;
   type: 'entry' | 'exit' | 'hold';
   direction: 'long' | 'short' | null;
   confidence: number;

@@ -44,25 +44,30 @@
 
 ---
 
-## Phase 6: News & Sentiment
+## Phase 6: News & Sentiment ✅
 
-- [ ] Integrate CoinGecko news endpoints
-- [ ] Build news fetching cron job
-- [ ] Store news in database
-- [ ] Implement AI sentiment scoring
-- [ ] Build news feed UI with filters
-- [ ] Add news to coin detail pages
-- [ ] Implement semantic search with pgvector
+- [x] Create news service with AI sentiment analysis
+- [x] Create news API routes (/api/news, /api/news/summary)
+- [x] Add TanStack Query hooks for news
+- [x] Build news card components with sentiment badges
+- [x] Build news feed page with sentiment filters
+- [x] Create AI-powered market summary component
+- [x] Update dashboard with live news feed
+- [ ] _(Future)_ Implement semantic search with pgvector
+- [ ] _(Future)_ Build news fetching cron job
 
-## Phase 7: AI Integration
+## Phase 7: AI Integration ✅
 
-- [ ] Set up Anthropic Claude API client
-- [ ] Build analysis prompt templates
-- [ ] Create analysis generation service
-- [ ] Implement signal generation logic
-- [ ] Add technical indicator calculations
-- [ ] Build cron job for automated analysis
-- [ ] Create signal display components
+- [x] Set up unified AI service (Claude + OpenAI fallback)
+- [x] Build analysis prompt templates
+- [x] Create analysis generation service
+- [x] Implement signal generation logic
+- [x] Add technical indicator calculations (RSI, MACD, Bollinger, etc.)
+- [x] Create signals API routes (/api/signals)
+- [x] Create signal display components
+- [x] Build signals page with filters
+- [x] Update dashboard with live signals
+- [ ] _(Future)_ Build cron job for automated analysis
 
 ## Phase 8: User Features
 

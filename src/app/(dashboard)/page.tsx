@@ -1,37 +1,62 @@
+'use client';
+
+import Link from 'next/link';
+import { TrendingUp, TrendingDown, DollarSign, BarChart3, Zap, Newspaper, ArrowRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { TrendingUp, TrendingDown, DollarSign, BarChart3, Zap, Newspaper } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { NewsCard, NewsCardSkeleton } from '@/components/news';
+import { SignalCardCompact } from '@/components/signals';
+import { useCoins } from '@/lib/hooks/use-coins';
+import { useTrendingNews } from '@/lib/hooks/use-news';
+import { useSignals } from '@/lib/hooks/use-signals';
 
-// Mock data - will be replaced with real API data
-const marketStats = {
-  totalMarketCap: '$2.14T',
-  marketCapChange: '+2.4%',
-  totalVolume: '$89.2B',
-  btcDominance: '52.1%',
-  fearGreedIndex: 65,
-  fearGreedLabel: 'Greed',
-};
+// Format large numbers
+function formatNumber(num: number): string {
+  if (num >= 1e12) return `$${(num / 1e12).toFixed(2)}T`;
+  if (num >= 1e9) return `$${(num / 1e9).toFixed(2)}B`;
+  if (num >= 1e6) return `$${(num / 1e6).toFixed(2)}M`;
+  return `$${num.toLocaleString()}`;
+}
 
-const topMovers = [
-  { symbol: 'BTC', name: 'Bitcoin', price: '$67,234', change: '+3.2%', isUp: true },
-  { symbol: 'ETH', name: 'Ethereum', price: '$3,456', change: '+2.8%', isUp: true },
-  { symbol: 'SOL', name: 'Solana', price: '$142.50', change: '-1.4%', isUp: false },
-  { symbol: 'XRP', name: 'XRP', price: '$0.62', change: '+5.1%', isUp: true },
-];
-
-const recentSignals = [
-  { coin: 'BTC', type: 'entry', direction: 'long', confidence: 85, time: '2h ago' },
-  { coin: 'ETH', type: 'hold', direction: null, confidence: 72, time: '4h ago' },
-  { coin: 'SOL', type: 'exit', direction: 'long', confidence: 78, time: '6h ago' },
-];
-
-const latestNews = [
-  { title: 'Bitcoin ETF sees record inflows as institutional interest grows', time: '1h ago', sentiment: 'bullish' },
-  { title: 'Fed signals potential rate cuts, crypto markets react positively', time: '3h ago', sentiment: 'bullish' },
-  { title: 'Ethereum L2 adoption hits new milestone with 10M daily transactions', time: '5h ago', sentiment: 'neutral' },
-];
+// Format percentage
+function formatPercent(num: number): string {
+  const sign = num >= 0 ? '+' : '';
+  return `${sign}${num.toFixed(2)}%`;
+}
 
 export default function DashboardPage() {
+  const { data: coins, isLoading: coinsLoading } = useCoins(1, 10);
+  const { data: newsData, isLoading: newsLoading } = useTrendingNews(5);
+  const { data: signalsData, isLoading: signalsLoading } = useSignals({ limit: 5 });
+
+  // Calculate market stats from coins
+  const marketStats = coins
+    ? {
+        totalMarketCap: coins.reduce((sum, c) => sum + (c.marketCap || 0), 0),
+        totalVolume: coins.reduce((sum, c) => sum + (c.totalVolume || 0), 0),
+        btcDominance: coins.find((c) => c.symbol === 'BTC')
+          ? ((coins.find((c) => c.symbol === 'BTC')!.marketCap /
+              coins.reduce((sum, c) => sum + (c.marketCap || 0), 0)) *
+              100)
+          : 0,
+        avgChange:
+          coins.reduce((sum, c) => sum + (c.priceChangePercentage24h || 0), 0) /
+          coins.length,
+      }
+    : null;
+
+  // Get top movers (highest absolute change)
+  const topMovers = coins
+    ? [...coins]
+        .sort(
+          (a, b) =>
+            Math.abs(b.priceChangePercentage24h || 0) -
+            Math.abs(a.priceChangePercentage24h || 0)
+        )
+        .slice(0, 4)
+    : [];
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -50,8 +75,24 @@ export default function DashboardPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{marketStats.totalMarketCap}</div>
-            <p className="text-xs text-green-500">{marketStats.marketCapChange} from yesterday</p>
+            {coinsLoading ? (
+              <div className="h-8 w-24 bg-muted rounded animate-pulse" />
+            ) : (
+              <>
+                <div className="text-2xl font-bold">
+                  {marketStats ? formatNumber(marketStats.totalMarketCap) : '--'}
+                </div>
+                <p
+                  className={`text-xs ${
+                    (marketStats?.avgChange || 0) >= 0
+                      ? 'text-green-500'
+                      : 'text-red-500'
+                  }`}
+                >
+                  {marketStats ? formatPercent(marketStats.avgChange) : '--'} avg
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -61,32 +102,72 @@ export default function DashboardPage() {
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{marketStats.totalVolume}</div>
-            <p className="text-xs text-muted-foreground">Across all exchanges</p>
+            {coinsLoading ? (
+              <div className="h-8 w-24 bg-muted rounded animate-pulse" />
+            ) : (
+              <>
+                <div className="text-2xl font-bold">
+                  {marketStats ? formatNumber(marketStats.totalVolume) : '--'}
+                </div>
+                <p className="text-xs text-muted-foreground">Across all exchanges</p>
+              </>
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">BTC Dominance</CardTitle>
-            <svg className="h-4 w-4 text-muted-foreground" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
+            <svg
+              className="h-4 w-4 text-muted-foreground"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" />
             </svg>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{marketStats.btcDominance}</div>
-            <p className="text-xs text-muted-foreground">Market share</p>
+            {coinsLoading ? (
+              <div className="h-8 w-16 bg-muted rounded animate-pulse" />
+            ) : (
+              <>
+                <div className="text-2xl font-bold">
+                  {marketStats ? `${marketStats.btcDominance.toFixed(1)}%` : '--'}
+                </div>
+                <p className="text-xs text-muted-foreground">Market share</p>
+              </>
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Fear & Greed</CardTitle>
+            <CardTitle className="text-sm font-medium">Market Trend</CardTitle>
             <Zap className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{marketStats.fearGreedIndex}</div>
-            <p className="text-xs text-orange-500">{marketStats.fearGreedLabel}</p>
+            {coinsLoading ? (
+              <div className="h-8 w-16 bg-muted rounded animate-pulse" />
+            ) : (
+              <>
+                <div className="text-2xl font-bold flex items-center gap-1">
+                  {(marketStats?.avgChange || 0) >= 0 ? (
+                    <TrendingUp className="h-6 w-6 text-green-500" />
+                  ) : (
+                    <TrendingDown className="h-6 w-6 text-red-500" />
+                  )}
+                </div>
+                <p
+                  className={`text-xs ${
+                    (marketStats?.avgChange || 0) >= 0
+                      ? 'text-green-500'
+                      : 'text-red-500'
+                  }`}
+                >
+                  {(marketStats?.avgChange || 0) >= 0 ? 'Bullish' : 'Bearish'} (24h)
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -100,30 +181,72 @@ export default function DashboardPage() {
               <TrendingUp className="h-5 w-5" />
               Top Movers
             </CardTitle>
-            <CardDescription>24h price changes</CardDescription>
+            <CardDescription>Biggest 24h price changes</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {topMovers.map((coin) => (
-                <div key={coin.symbol} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold">
-                      {coin.symbol.slice(0, 2)}
+              {coinsLoading
+                ? Array.from({ length: 4 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between animate-pulse"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="h-8 w-8 rounded-full bg-muted" />
+                        <div>
+                          <div className="h-4 w-12 bg-muted rounded mb-1" />
+                          <div className="h-3 w-16 bg-muted rounded" />
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="h-4 w-16 bg-muted rounded mb-1" />
+                        <div className="h-3 w-12 bg-muted rounded" />
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-medium">{coin.symbol}</p>
-                      <p className="text-xs text-muted-foreground">{coin.name}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-medium">{coin.price}</p>
-                    <p className={`text-xs ${coin.isUp ? 'text-green-500' : 'text-red-500'}`}>
-                      {coin.change}
-                    </p>
-                  </div>
-                </div>
-              ))}
+                  ))
+                : topMovers.map((coin) => (
+                    <Link
+                      key={coin.id}
+                      href={`/coins/${coin.id}`}
+                      className="flex items-center justify-between hover:bg-muted/50 -mx-2 px-2 py-1 rounded-lg transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={coin.image}
+                          alt={coin.name}
+                          className="h-8 w-8 rounded-full"
+                        />
+                        <div>
+                          <p className="font-medium">{coin.symbol}</p>
+                          <p className="text-xs text-muted-foreground">{coin.name}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium">
+                          ${coin.currentPrice.toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: coin.currentPrice < 1 ? 6 : 2,
+                          })}
+                        </p>
+                        <p
+                          className={`text-xs ${
+                            (coin.priceChangePercentage24h || 0) >= 0
+                              ? 'text-green-500'
+                              : 'text-red-500'
+                          }`}
+                        >
+                          {formatPercent(coin.priceChangePercentage24h || 0)}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
             </div>
+            <Button variant="ghost" className="w-full mt-4" asChild>
+              <Link href="/coins">
+                View all coins
+                <ArrowRight className="h-4 w-4 ml-2" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
 
@@ -137,43 +260,42 @@ export default function DashboardPage() {
             <CardDescription>AI-generated trading signals</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {recentSignals.map((signal, i) => (
-                <div key={i} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold">
-                      {signal.coin}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant={
-                            signal.type === 'entry'
-                              ? 'default'
-                              : signal.type === 'exit'
-                              ? 'destructive'
-                              : 'secondary'
-                          }
-                          className="text-xs"
-                        >
-                          {signal.type.toUpperCase()}
-                        </Badge>
-                        {signal.direction && (
-                          <span className="text-xs text-muted-foreground">
-                            {signal.direction}
-                          </span>
-                        )}
+            <div className="space-y-1">
+              {signalsLoading ? (
+                Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between py-3 border-b last:border-0 animate-pulse"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="h-8 w-8 rounded-full bg-muted" />
+                      <div>
+                        <div className="h-4 w-16 bg-muted rounded mb-1" />
+                        <div className="h-3 w-12 bg-muted rounded" />
                       </div>
-                      <p className="text-xs text-muted-foreground">{signal.time}</p>
+                    </div>
+                    <div className="text-right">
+                      <div className="h-4 w-10 bg-muted rounded mb-1" />
+                      <div className="h-3 w-14 bg-muted rounded" />
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-medium">{signal.confidence}%</p>
-                    <p className="text-xs text-muted-foreground">confidence</p>
-                  </div>
-                </div>
-              ))}
+                ))
+              ) : signalsData?.signals.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No active signals
+                </p>
+              ) : (
+                signalsData?.signals.slice(0, 4).map((signal) => (
+                  <SignalCardCompact key={signal.id} signal={signal} />
+                ))
+              )}
             </div>
+            <Button variant="ghost" className="w-full mt-4" asChild>
+              <Link href="/signals">
+                View all signals
+                <ArrowRight className="h-4 w-4 ml-2" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
 
@@ -187,28 +309,25 @@ export default function DashboardPage() {
             <CardDescription>Market-moving headlines</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {latestNews.map((news, i) => (
-                <div key={i} className="space-y-1">
-                  <p className="text-sm font-medium leading-tight">{news.title}</p>
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className={`text-xs ${
-                        news.sentiment === 'bullish'
-                          ? 'border-green-500 text-green-500'
-                          : news.sentiment === 'bearish'
-                          ? 'border-red-500 text-red-500'
-                          : ''
-                      }`}
-                    >
-                      {news.sentiment}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">{news.time}</span>
-                  </div>
-                </div>
-              ))}
+            <div className="space-y-1">
+              {newsLoading
+                ? Array.from({ length: 3 }).map((_, i) => (
+                    <NewsCardSkeleton key={i} variant="compact" />
+                  ))
+                : newsData?.articles.slice(0, 4).map((article) => (
+                    <NewsCard
+                      key={article.id}
+                      article={article}
+                      variant="compact"
+                    />
+                  ))}
             </div>
+            <Button variant="ghost" className="w-full mt-4" asChild>
+              <Link href="/news">
+                View all news
+                <ArrowRight className="h-4 w-4 ml-2" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -217,8 +336,10 @@ export default function DashboardPage() {
       <Card className="bg-muted/50">
         <CardContent className="pt-6">
           <p className="text-xs text-muted-foreground text-center">
-            <strong>Disclaimer:</strong> CryptoSage is for informational purposes only and does not constitute financial advice.
-            Cryptocurrency investments are highly volatile and risky. Always do your own research (DYOR) before making investment decisions.
+            <strong>Disclaimer:</strong> CryptoSage is for informational purposes
+            only and does not constitute financial advice. Cryptocurrency investments
+            are highly volatile and risky. Always do your own research (DYOR) before
+            making investment decisions.
           </p>
         </CardContent>
       </Card>
